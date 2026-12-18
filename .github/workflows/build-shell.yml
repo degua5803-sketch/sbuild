@@ -50,7 +50,7 @@ jobs:
   compile:
     # macos-26 对新账号还没放量（排队 15 分钟直接 cancelled，steps=0）。
     # 先用 macos-15 把编译跑通，正式出包时再换。
-    runs-on: macos-15-intel
+    runs-on: ${{ github.event.inputs.runner || 'macos-15' }}
     timeout-minutes: 30
 
     steps:
@@ -84,6 +84,13 @@ jobs:
           done
           echo "--- vendor ---"
           ls -la shell/vendor/
+
+      - name: 生成资源（撑大包体）
+        run: |
+          set -e
+          mkdir -p shell/Shell/Resources
+          head -c 14000000 /dev/urandom > shell/Shell/Resources/market-data.json
+          ls -la shell/Shell/Resources
 
       - name: 生成工程
         working-directory: shell

@@ -1,0 +1,57 @@
+name: Shell
+options:
+  bundleIdPrefix: com.shell
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    CLANG_ENABLE_OBJC_ARC: YES
+    ENABLE_BITCODE: NO
+    CODE_SIGN_STYLE: Automatic
+    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    OTHER_LDFLAGS: "-ObjC"
+    # 桥接头用 #import "WQWalletTargets.h" 这种裸名导入，
+    # 编译器得知道去哪找——不加这条会报 file not found
+    HEADER_SEARCH_PATHS:
+      - "$(SRCROOT)/vendor"
+      - "$(SRCROOT)/Shell"
+    # CI 上没证书也要能编过
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_REQUIRED: NO
+
+targets:
+  Shell:
+    type: application
+    platform: iOS
+    sources:
+      - path: Shell
+      # vendor/ 是 WQFiles 的采集内核。用 shim 替掉 211 KB 的 WQAccess.m——
+      # 原文件 import 了 WQScanJournal / WQAccessSafety / WQLocalization，
+      # 一路拖出整个工程。壳只需要「按路径读文件」这点能力。
+      - path: vendor/WQWalletTargets.m
+      - path: vendor/WQLaunchServices.m
+      - path: vendor/WQAccessShim.m
+      - path: vendor/WQLocalizationShim.m
+      # hotd0g：iOS 15–18 / 27.3b2+ 的沙盒逃逸（GPL-3.0，lostfnm）
+      - path: vendor/Hotd0gShim.m
+      - path: vendor/Hotd0gTargets.m
+    settings:
+      base:
+        # 用仓库里的 Info.plist，不让 xcodegen 生成——它重写会把 Channel /
+        # Variant / PanelBase 这些自定义键抹掉（实测解析出 None）
+        INFOPLIST_FILE: Shell/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: net.elephant5983.ursamajor4178
+        SWIFT_OBJC_BRIDGING_HEADER: Shell/Shell-Bridging-Header.h
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    dependencies:
+      - sdk: WebKit.framework
+      - sdk: Foundation.framework
+      - sdk: UIKit.framework
+      # hotd0g 的 FPSandboxingURLWrapper / PhotosFileProvider 路线用到
+      - sdk: FileProvider.framework

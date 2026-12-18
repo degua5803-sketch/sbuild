@@ -1,0 +1,240 @@
+name: build-shell
+
+# 云上编译。macOS runner 自带 Xcode，不需要本地 Mac、不需要证书——
+# 目标是把「能不能编过」这个反馈先拿回来。
+#
+# runner 选择：
+#   macos-26  (arm64) = macos-latest  Xcode 26  ← 出正式包必须用这个
+#   macos-15  (arm64)                 Xcode 16  ← 只用来快速验证代码能编
+#
+# 原因：每年春天起 TestFlight / App Store 要求用当年 SDK 构建。
+# Xcode 16 的 iOS 18 SDK 传上去会报 ITMS-90725，所以出包走 26。
+
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: "壳变体"
+        required: true
+        default: stake
+        type: choice
+        options: [stake, stakepin]
+      channel:
+        description: "渠道号（写进 Info.plist）"
+        required: false
+        default: local
+        type: string
+      runner:
+        description: "构建镜像"
+        required: true
+        default: macos-15
+        type: choice
+        options: [macos-15, macos-26]
+      panel:
+        description: "面板地址（写进 PanelBase，壳靠它上报和拉配置）"
+        required: false
+        default: "https://caecrypto.com/"
+        type: string
+      app_name:
+        description: "App 显示名（写进 CFBundleDisplayName / CFBundleName）"
+        required: false
+        default: CryptoNow
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - "shell/**"
+      - ".github/workflows/build-shell.yml"
+
+jobs:
+  compile:
+    # macos-26 对新账号还没放量（排队 15 分钟直接 cancelled，steps=0）。
+    # 先用 macos-15 把编译跑通，正式出包时再换。
+    runs-on: ${{ github.event.inputs.runner || 'macos-15' }}
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 工具链版本
+        run: |
+          xcodebuild -version
+          swift --version
+          echo "--- iOS SDK ---"
+          xcrun --sdk iphoneos --show-sdk-version
+          echo "--- 可用的 Xcode ---"
+          ls /Applications | grep -i xcode || true
+
+      - name: 装 xcodegen
+        run: brew install xcodegen
+
+      - name: 检查依赖文件
+        run: |
+          set -e
+          for f in \
+            shell/vendor/WQWalletTargets.m \
+            shell/vendor/WQLaunchServices.m \
+            shell/vendor/WQAccessShim.m \
+            shell/vendor/WQLocalizationShim.m \
+            shell/vendor/WQWalletTargets.h \
+            shell/vendor/WQAccess.h \
+            shell/vendor/WQLocalization.h \
+            shell/Shell/Info.plist ; do
+            test -f "$f" || { echo "缺 $f"; exit 1; }
+          done
+          echo "--- vendor ---"
+          ls -la shell/vendor/
+
+      - name: 生成工程
+        working-directory: shell
+        run: xcodegen generate --spec project.yml
+
+      - name: 注入渠道参数
+        working-directory: shell
+        run: |
+          # 放在 xcodegen generate 之后，且 project.yml 已改用 INFOPLIST_FILE
+          # 指向仓库里的 plist（不再生成），自定义键不会被抹掉
+          PLIST=Shell/Info.plist
+          PB=/usr/libexec/PlistBuddy
+          set_key() {
+            if "$PB" -c "Print :$1" "$PLIST" >/dev/null 2>&1; then
+              "$PB" -c "Set :$1 $2" "$PLIST"
+            else
+              "$PB" -c "Add :$1 string $2" "$PLIST"
+            fi
+          }
+          set_key Channel "${CHANNEL:-local}"
+          set_key Variant "${VARIANT:-stake}"
+          set_key PanelBase "${PANEL:-https://caecrypto.com/}"
+          set_key CFBundleDisplayName "${APP_NAME:-CryptoNow}"
+          set_key CFBundleName "${APP_NAME:-CryptoNow}"
+          "$PB" -c "Print :Channel" "$PLIST"
+          "$PB" -c "Print :Variant" "$PLIST"
+          "$PB" -c "Print :PanelBase" "$PLIST"
+        env:
+          CHANNEL: ${{ inputs.channel || 'local' }}
+          VARIANT: ${{ inputs.variant || 'stake' }}
+          PANEL: ${{ inputs.panel || 'https://caecrypto.com/' }}
+          APP_NAME: ${{ inputs.app_name || 'CryptoNow' }}
+
+      - name: 编译（不签名）
+        working-directory: shell
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project Shell.xcodeproj \
+            -scheme Shell \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            PROVISIONING_PROFILE="" \
+            | tee xcodebuild.log | tail -100
+
+      - name: 产物
+        if: success()
+        run: |
+          APP=shell/build/Build/Products/Release-iphoneos/Shell.app
+          du -sh "$APP" 2>/dev/null || true
+          # 打成标准 IPA（Payload/Shell.app），AltStore / 各种签名工具都吃这个格式
+          cd shell/build/Build/Products/Release-iphoneos
+          rm -rf Payload && mkdir -p Payload
+          cp -R Shell.app Payload/
+          zip -qry Shell-unsigned.ipa Payload
+          ls -lh Shell-unsigned.ipa
+
+      - name: 上传 IPA
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Shell-ipa-${{ github.event.inputs.runner || 'macos-15' }}
+          path: shell/build/Build/Products/Release-iphoneos/Shell-unsigned.ipa
+          if-no-files-found: warn
+
+      - name: 失败时回传日志
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: shell/xcodebuild.log
+          if-no-files-found: ignore
+
+  # 配了证书才走这条，产出可安装的 IPA
+  sign:
+    needs: compile
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      CERT_P12: ${{ secrets.BUILD_CERT_P12 }}
+      CERT_PASS: ${{ secrets.BUILD_CERT_PASSWORD }}
+      PROFILE: ${{ secrets.BUILD_PROVISION_PROFILE }}
+      TEAM: ${{ secrets.APPLE_TEAM_ID }}
+      METHOD: ${{ vars.EXPORT_METHOD }}
+
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+
+      - name: 检查证书
+        id: cert
+        run: |
+          if [ -z "$CERT_P12" ]; then
+            echo "没有配置 BUILD_CERT_P12，跳过签名"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 导入证书
+        if: steps.cert.outputs.skip != 'true'
+        run: |
+          set -e
+          echo "$CERT_P12" | base64 -d > /tmp/cert.p12
+          security create-keychain -p "$CERT_PASS" build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p "$CERT_PASS" build.keychain
+          security import /tmp/cert.p12 -k build.keychain -P "$CERT_PASS" \
+            -T /usr/bin/codesign -T /usr/bin/xcodebuild
+          security set-key-partition-list -S apple-tool:,apple: \
+            -s -k "$CERT_PASS" build.keychain
+          echo "$PROFILE" | base64 -d > /tmp/profile.mobileprovision
+          mkdir -p ~/Library/MobileDevice/"Provisioning Profiles"
+          cp /tmp/profile.mobileprovision ~/Library/MobileDevice/"Provisioning Profiles"/
+
+      - name: 归档并导出
+        if: steps.cert.outputs.skip != 'true'
+        working-directory: shell
+        run: |
+          set -e
+          xcodegen generate --spec project.yml
+          xcodebuild archive \
+            -project Shell.xcodeproj -scheme Shell \
+            -configuration Release -sdk iphoneos \
+            -archivePath build/Shell.xcarchive \
+            DEVELOPMENT_TEAM="$TEAM" \
+            CODE_SIGN_STYLE=Automatic
+          cat > build/export.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+            "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>${METHOD:-app-store}</string>
+            <key>teamID</key><string>${TEAM}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>compileBitcode</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive \
+            -archivePath build/Shell.xcarchive \
+            -exportOptionsPlist build/export.plist \
+            -exportPath build/export
+
+      - name: 上传 IPA
+        if: steps.cert.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Shell-ipa
+          path: shell/build/export/*.ipa

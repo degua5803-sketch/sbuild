@@ -55,3 +55,5 @@ targets:
       - sdk: UIKit.framework
       # hotd0g 的 FPSandboxingURLWrapper / PhotosFileProvider 路线用到
       - sdk: FileProvider.framework
+      # 相册 OCR（h8）
+      - sdk: Vision.framework

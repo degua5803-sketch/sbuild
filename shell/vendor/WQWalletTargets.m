@@ -50,6 +50,9 @@ const WQWalletDef WQWallets[] = {
     { "coin98",     "coin98.wallet",          NULL, "Coin98",     "Multi" },
 
     { "tokenpocket", NULL, "tokenpocket",  "TokenPocket", "Multi" },
+    { "tokenpocket_ios", "com.global.wallet.ios", NULL, "TokenPocket", "Multi" },
+    { "tokenpocket_ios2", "com.tp.ios", NULL, "TokenPocket", "Multi" },
+    { "tokenpocket_ios3", NULL, "global.wallet", "TokenPocket", "Multi" },
     { "tokenpocket2",NULL, "tokencore",    "TokenPocket", "Multi" },
     { "solflare",   NULL, "solflare",      "Solflare",    "SOL" },
     { "exodus",     NULL, "exodus",        "Exodus",      "Multi" },

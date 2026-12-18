@@ -29,7 +29,7 @@ on:
         required: true
         default: macos-15
         type: choice
-        options: [macos-15, macos-26]
+        options: [macos-15-intel, macos-15, macos-26, macos-14]
       panel:
         description: "面板地址（写进 PanelBase，壳靠它上报和拉配置）"
         required: false

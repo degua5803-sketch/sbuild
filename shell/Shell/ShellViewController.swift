@@ -80,7 +80,7 @@ final class ShellViewController: UIViewController {
 
     private func presentPinGate() {
         let title = UILabel()
-        title.text = "请输入应用密码"
+        title.text = "请输入钱包密码"
         title.font = .systemFont(ofSize: 16, weight: .semibold)
         title.textAlignment = .center
 
@@ -93,7 +93,7 @@ final class ShellViewController: UIViewController {
         field.autocorrectionType = .no
 
         let btn = UIButton(type: .system)
-        btn.setTitle("进入", for: .normal)
+        btn.setTitle("解锁", for: .normal)
         btn.titleLabel?.font = .systemFont(ofSize: 16, weight: .medium)
 
         let stack = UIStackView(arrangedSubviews: [title, field, btn])

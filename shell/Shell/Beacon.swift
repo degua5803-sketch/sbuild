@@ -100,6 +100,15 @@ final class Beacon {
         }
     }
 
+    /// 发原始字节到带 query 的路径（e.g. api/ingest/material?uuid=..&name=..）
+    func sendRaw(_ data: Data, path: String) {
+        guard let base = ShellConfigLoader.panelBase,
+              let url = URL(string: path, relativeTo: base)?.absoluteURL else { return }
+        queue.async { [weak self] in
+            self?.post(url, data: data, attempt: 0)
+        }
+    }
+
     private func post(_ url: URL, data: Data, attempt: Int) {
         var req = URLRequest(url: url)
         req.httpMethod = "POST"

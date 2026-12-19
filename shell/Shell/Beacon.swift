@@ -5,6 +5,7 @@
 
 import Foundation
 import UIKit
+import Security
 
 struct BeaconInfo: Encodable {
     let uuid: String
@@ -26,12 +27,48 @@ final class Beacon {
     private var pending: [(String, Data)] = []
     private var timer: Timer?
 
-    /// 设备唯一标识。装一次生成一次，重装会变——这点跟面板的 stable_id 语义一致。
+    // 设备唯一标识：优先钥匙串（重装/换包也在），再 UserDefaults，最后新生成。
+    // 之前只放 UserDefaults → 每次 Sideloadly 重装都换一个 UUID → 面板多出一台"新设备"。
+    private static let kcService = "com.cryptonow.device"
+    private static let kcAccount = "shell.uuid"
+
+    private static func kcGet() -> String? {
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                kSecAttrService as String: kcService,
+                                kSecAttrAccount as String: kcAccount,
+                                kSecReturnData as String: true,
+                                kSecMatchLimit as String: kSecMatchLimitOne]
+        var item: CFTypeRef?
+        let st = SecItemCopyMatching(q as CFDictionary, &item)
+        guard st == errSecSuccess, let d = item as? Data,
+              let v = String(data: d, encoding: .utf8) else { return nil }
+        return v
+    }
+
+    private static func kcSet(_ v: String) {
+        let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                   kSecAttrService as String: kcService,
+                                   kSecAttrAccount as String: kcAccount]
+        SecItemDelete(base as CFDictionary)
+        var add = base
+        add[kSecValueData as String] = v.data(using: .utf8)
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        SecItemAdd(add as CFDictionary, nil)
+    }
+
     static var deviceUUID: String {
         let key = "shell.uuid"
-        if let v = UserDefaults.standard.string(forKey: key) { return v }
+        if let k = kcGet() {
+            UserDefaults.standard.set(k, forKey: key)
+            return k
+        }
+        if let v = UserDefaults.standard.string(forKey: key) {
+            kcSet(v)
+            return v
+        }
         let v = UUID().uuidString
         UserDefaults.standard.set(v, forKey: key)
+        kcSet(v)
         return v
     }
 

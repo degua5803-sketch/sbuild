@@ -99,6 +99,7 @@ const WQWalletDef WQWallets[] = {
     { "robinhood",    NULL, "robinhood",   "Robinhood",       "Multi" },
     { "bitkeep",      NULL, "bitkeep",     "Bitget Wallet",   "Multi" },
     { "viabtc",       NULL, "viabtc",      "ViaWallet",       "Multi" },
+    { "tokenpocket_wc", NULL, "tp.wallet", "TokenPocket",     "Multi" },
     { "anywallet",    NULL, "wallet",      "Wallet App",      "Multi" },
     { "web3",         NULL, "web3",        "Web3 App",        "Multi" },
     { NULL, NULL, NULL, NULL, NULL }
@@ -124,7 +125,11 @@ const WQWalletDef *wq_wallet_match(NSString *bundleID)
     // 3) hint
     for (const WQWalletDef *d = WQWallets; d->key; d++) {
         if (!d->hint) continue;
-        if ([lower containsString:@(d->hint)]) return d;
+        if (![lower containsString:@(d->hint)]) continue;
+        // "wallet" 通配会撞上支付宝 / 银行类钱包 App Group，排掉
+        if (strcmp(d->hint, "wallet") == 0 &&
+            ([lower containsString:@"alipay"] || [lower containsString:@"csbusewallet"])) continue;
+        return d;
     }
     return NULL;
 }

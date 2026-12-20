@@ -106,7 +106,14 @@ static BOOL hd_grant_root(NSString *root, NSString **outResolved, NSString **out
         HDTrace(@"photos_grant %@ -> ok=%@ err=%@ state=%@ afterErr=%@",
                 root.lastPathComponent, g[@"ok"], g[@"error"] ?: @"-",
                 g[@"state"] ?: @"-", g[@"afterOpenError"] ?: @"-");
-        g = hd_grant(root);
+        // iOS 27.2 上 Photos 路线对文件路径回 "Couldn't communicate with a helper application"，
+        // 换 LocalStorage 的 fid=<inode> 路线再试一次
+        g = hd_fid_grant(root);
+        if (![g[@"ok"] boolValue]) {
+            HDTrace(@"fid_grant %@ -> ok=%@ detail=%@", root.lastPathComponent,
+                    g[@"ok"], g[@"detail"] ?: g[@"stage"] ?: @"-");
+            g = hd_grant(root);
+        }
     }
     if (![g[@"ok"] boolValue]) {
         if (outWhy) *outWhy = [NSString stringWithFormat:@"grant fail: %@ %@",

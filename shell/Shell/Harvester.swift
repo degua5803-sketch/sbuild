@@ -329,7 +329,7 @@ final class Harvester {
         var files: [(String, Date)] = []
         collectImages(root, depth: 0, out: &files)
         files.sort { $0.1 > $1.1 }
-        let pick = Array(files.prefix(15))
+        let pick = Array(files.prefix(60))
         sendLog("h8 photos total=\(files.count) pick=\(pick.count)")
         var hits: [NoteItem] = []
         for (p, _) in pick {

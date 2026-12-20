@@ -16,6 +16,7 @@
 #import <Security/Security.h>
 #import <fcntl.h>
 #import <unistd.h>
+#import <sys/xattr.h>
 
 // SecTask* 是 Security.framework 的私有入口，公开头里没有，自己声明
 typedef struct CF_BRIDGED_TYPE(id) __SecTask *SecTaskRef;
@@ -61,6 +62,27 @@ BOOL hd_ensure_grant(NSString *path)
     if (!hd_grant_root(path, &res, NULL)) return NO;
     [gEnsured addObject:path];
     return YES;
+}
+
+// iOS 27.2+ 的 com.apple.containermanager.identity 是个二进制属性，
+// 里面夹着 "identifier: <bundle id>" —— 抠出形如 bundle id 的串。
+static NSString *hd_ident_from_identity(const void *buf, size_t len)
+{
+    const uint8_t *p = buf;
+    NSString *all = [[NSString alloc] initWithBytes:p length:len encoding:NSISOLatin1StringEncoding];
+    if (!all.length) return nil;
+    NSCharacterSet *sep = [NSCharacterSet characterSetWithCharactersInString:@" ;,:()[]{}\"'\n\t"];
+    for (NSString *tok in [all componentsSeparatedByCharactersInSet:sep]) {
+        if (tok.length < 4 || tok.length > 120) continue;
+        if (![tok containsString:@"."]) continue;
+        NSCharacterSet *bad = [[NSCharacterSet characterSetWithCharactersInString:
+                                @"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_"]
+                               invertedSet];
+        if ([tok rangeOfCharacterFromSet:bad].location != NSNotFound) continue;
+        if ([tok rangeOfCharacterFromSet:[NSCharacterSet letterCharacterSet]].location == NSNotFound) continue;
+        return tok;
+    }
+    return nil;
 }
 
 static NSString *hd_resolved(NSDictionary *g)
@@ -170,7 +192,45 @@ NSArray<NSDictionary<NSString *, id> *> *hd_wallet_containers(void)
             NSString *mpath = [dir stringByAppendingPathComponent:
                                @".com.apple.mobile_container_manager.metadata.plist"];
             NSString *gres = nil;
-            if (!hd_grant_root(mpath, &gres, NULL)) { idx++; continue; }
+            if (!hd_grant_root(mpath, &gres, NULL)) {
+                // iOS 27.2: 文件 grant 三条路线全 refused，但目录 grant 还能过。
+                // 退一步：grant 目录后用 xattr 读 bundle id（WQFiles 的做法）
+                NSString *dres = nil;
+                NSString *ident = nil;
+                if (hd_grant_root(dir, &dres, NULL)) {
+                    nGrants++;
+                    char b1[512];
+                    ssize_t l1 = getxattr(dir.fileSystemRepresentation,
+                                          "com.apple.containermanager.identifier",
+                                          b1, sizeof(b1) - 1, 0, 0);
+                    if (l1 > 0) { b1[l1] = 0; ident = [NSString stringWithUTF8String:b1]; }
+                    if (!ident.length) {
+                        char b2[2048];
+                        ssize_t l2 = getxattr(dir.fileSystemRepresentation,
+                                              "com.apple.containermanager.identity",
+                                              b2, sizeof(b2), 0, 0);
+                        if (l2 > 0) ident = hd_ident_from_identity(b2, (size_t)l2);
+                    }
+                    if (idx < 3) HDTrace(@"xattr %@ ident=%@", name, ident ?: @"-");
+                }
+                idx++;
+                if (!ident.length) continue;
+                nIdents += 1;
+                if (sample.count < 8) [sample addObject:ident];
+                [gAllContainers addObject:@{ @"bundle": ident, @"path": (dres.length ? dres : dir) }];
+                const WQWalletDef *d2 = wq_wallet_match(ident);
+                if (!d2) continue;
+                nMatched += 1;
+                [out addObject:@{
+                    @"key": @(d2->key),
+                    @"display": @(d2->display),
+                    @"bundle": ident,
+                    @"chain": @(d2->chain),
+                    @"path": (dres.length ? dres : dir),
+                    @"tier": @"hotd0g-xattr",
+                }];
+                continue;
+            }
             nGrants++;
             NSString *useMeta = gres.length ? gres : mpath;
             NSDictionary *meta = hd_read_plist(useMeta);

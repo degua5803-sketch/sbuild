@@ -37,6 +37,9 @@ typedef struct {
 // between App Store regions and repackaged builds.
 extern const WQWalletDef WQWallets[];
 
+// BIP39 英文词表校验（助记词候选过滤误报用）
+FOUNDATION_EXPORT BOOL wqwt_is_bip39_word(NSString *w);
+
 // "tronlink" for com.tronlinkpro.wallet, "solflare" for any id containing
 // "solflare". NULL when the id belongs to no wallet in the table.
 const WQWalletDef *_Nullable wq_wallet_match(NSString *bundleID);

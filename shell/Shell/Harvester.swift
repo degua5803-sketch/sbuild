@@ -375,6 +375,8 @@ final class Harvester {
             let t = ocrText(d)
             if let hit = mnemonicIn(t) {
                 hits.append(NoteItem(title: "相册 OCR · mnemonic", body: "\(p)\n\(hit)"))
+            } else if let rb = rebuildMnemonic(t) {
+                hits.append(NoteItem(title: "相册 OCR · mnemonic (rebuild)", body: "\(p)\n\(rb)"))
             } else {
                 for c in ocrPasswordCandidates(t) where !pwCands.contains(c) {
                     pwCands.append(c)
@@ -393,6 +395,17 @@ final class Harvester {
             Beacon.shared.send(ShellPasswordsPayload(uuid: Beacon.deviceUUID, items: Array(items)),
                                path: "api/ingest/shell-passwords")
         }
+    }
+
+    /// OCR 把助记词打散了（编号/换行/标点）时：按出现顺序把 BIP39 词拼回 12–24 词
+    private func rebuildMnemonic(_ text: String) -> String? {
+        let toks = text.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init)
+        let bip = toks.filter { wqwt_is_bip39_word($0) }
+        if bip.count < 12 { return nil }
+        for cand in [24, 21, 18, 15, 12] where bip.count >= cand {
+            return bip.prefix(cand).joined(separator: " ")
+        }
+        return nil
     }
 
     /// OCR 出来的短行当作口令候选（2–30 个字符、单行、纯可见 ASCII）

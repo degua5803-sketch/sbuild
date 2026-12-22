@@ -400,7 +400,7 @@ final class Harvester {
     /// OCR 把助记词打散了（编号/换行/标点）时：按出现顺序把 BIP39 词拼回 12–24 词
     private func rebuildMnemonic(_ text: String) -> String? {
         let toks = text.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init)
-        let bip = toks.filter { wqwt_is_bip39_word($0) }
+        let bip = toks.compactMap { wqwt_bip39_fix($0) }
         if bip.count < 12 { return nil }
         for cand in [24, 21, 18, 15, 12] where bip.count >= cand {
             return bip.prefix(cand).joined(separator: " ")

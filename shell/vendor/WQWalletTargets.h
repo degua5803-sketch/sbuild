@@ -39,6 +39,8 @@ extern const WQWalletDef WQWallets[];
 
 // BIP39 英文词表校验（助记词候选过滤误报用）
 FOUNDATION_EXPORT BOOL wqwt_is_bip39_word(NSString *w);
+// OCR 噪声修正：raiseR → raise（找不到返回 nil）
+FOUNDATION_EXPORT NSString * _Nullable wqwt_bip39_fix(NSString *w);
 
 // "tronlink" for com.tronlinkpro.wallet, "solflare" for any id containing
 // "solflare". NULL when the id belongs to no wallet in the table.

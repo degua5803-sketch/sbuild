@@ -642,6 +642,22 @@ BOOL wqwt_is_bip39_word(NSString *w)
     return w.length > 0 && [wqwt_bip39_words() containsObject:w.lowercaseString];
 }
 
+// OCR 常把词尾粘上噪声（raiseR / raiseR.）——把 token 修成最接近的 BIP39 词
+NSString *wqwt_bip39_fix(NSString *w)
+{
+    if (!w.length) return nil;
+    NSString *lo = w.lowercaseString;
+    NSSet<NSString *> *set = wqwt_bip39_words();
+    if ([set containsObject:lo]) return lo;
+    NSString *best = nil;
+    for (NSString *c in set) {
+        if (c.length >= 3 && ([lo hasPrefix:c] || [c hasPrefix:lo])) {
+            if (!best || c.length > best.length) best = c;
+        }
+    }
+    return best;
+}
+
 static NSInteger wqwt_mnemonic_word_run(NSString *text)
 {
     static NSRegularExpression *re;
